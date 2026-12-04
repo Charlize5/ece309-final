@@ -1,5 +1,6 @@
 // include/util/min_heap.h
-//
+//pasting from clion gave me issues (i think i maybe worte it with some C code lol
+//so im typin a lot of it in by hand)
 // YOU IMPLEMENT (this whole file; it is a template, so the code lives in the
 // header). Spec §4.1.
 //
@@ -33,29 +34,51 @@ public:
 
     // Adds value. O(log n).
     void push(T value) {
+        //it took me way to long to find data reference, im too dyslexic for this.
         // TODO: append to data_, then sift the new element up.
         // Clue: compare with less_(a, b), never a < b. Some element types
         // (e.g. the provided memory_store.cpp's Scored struct) have no
         // operator<, and a min-heap of std::greater must still work.
-        (void)value;
+        data_.push_back(std::move(value)); // move avoids copying big strings
+        sift_up(data_.size() - 1); //move up
     }
 
     // The smallest element. Throws std::out_of_range if empty. O(1).
     const T& top() const {
         // TODO
-        throw std::out_of_range("MinHeap::top not implemented");
+        //if check for emptyness 
+        if (date_.empty()) throw std::out_of_range("MinHeap::top on empty heap");
+        return data_[0]; //retirn the first element
+       // throw std::out_of_range("MinHeap::top not implemented");
     }
 
     // Removes and returns the smallest element. Throws std::out_of_range if
-    // empty. O(log n).
+    // empty. O(log n). 
     T pop() {
         // TODO: save the root, move the last element to the root, shrink,
         // sift down, return the saved root.
+        //^^ you got it besty
         // Clue: check empty() first. With one element, there is no "last
         // element" to move: just take it and pop_back().
         // Clue: T result = std::move(data_[0]); then move the last element
         // into slot 0 (moving avoids copying big strings).
-        throw std::out_of_range("MinHeap::pop not implemented");
+
+        if (data_.empty()) throw std::out_of_range("MinHeap::pop on empty heap");
+        //the same check but again. we are not playing around here.
+        T result = std::move(data_[0]); //save location
+        if (data_.size() == 1) {
+            data_.pop_back(); //if only one element, just pop it
+            //PIPLUP*
+         //^^this was different from the clion auto code, check here??
+
+return result; //return the saved root 
+        }
+        data_[0] = std::move(data_.back()); //move the last element to the root
+        data_.pop_back(); //shrink the vector
+        sift_down(0); //sift down the new root
+        return result; //return the saved root
+        //throw std::out_of_range("MinHeap::pop not implemented");
+       //
     }
 
     std::size_t size() const noexcept { return data_.size(); }
