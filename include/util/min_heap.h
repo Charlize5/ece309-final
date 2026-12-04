@@ -47,7 +47,7 @@ public:
     const T& top() const {
         // TODO
         //if check for emptyness 
-        if (date_.empty()) throw std::out_of_range("MinHeap::top on empty heap");
+        if (data_.empty()) throw std::out_of_range("MinHeap::top on empty heap");
         return data_[0]; //retirn the first element
        // throw std::out_of_range("MinHeap::top not implemented");
     }
@@ -94,6 +94,50 @@ private:
     // underflows, so sift_up must stop at i == 0.
     // Clue: in sift_down, the right child may not exist: check
     // 2*i+2 < data_.size() before reading it. Swap with the SMALLER child.
+    //^^you cant tell me what to do
+
+    void sift_up(std::size_t i) {
+        while (i > 0) {
+            std::size_t parent = (i - 1) / 2;
+            if (less_(data_[i], data_[parent])) { 
+            std::swap(data_[i], data_[parent]); //swap with parent
+            i = parent; //move up to the parent index
+        }
+        else {
+            //if i is 0, we are at the root, so we stop
+            break;
+        } //this ight be the compile error?
+    }
+
+}
+
+    void sift_down(std::size_t i) { //replace this from clion. **
+        std::size_t n = data_.size();
+        while (true) {
+            std::size_t left = 2 * i + 1;
+            std::size_t right = 2 * i + 2;
+            std::size_t smallest = i;
+
+            if (left < n && less_(data_[left], data_[smallest])) {
+                smallest = left;
+            }
+            if (right < n && less_(data_[right], data_[smallest])) {
+                smallest = right;
+            }
+            if (smallest != i) { //invert comaprison 
+                
+            std::swap(data_[i], data_[smallest]); //swap with the smallest child
+            i = smallest; //move down to the smallest child index
+            //next in line plz
+            //dont break here, we need to keep sifting down until we reach rock bottm
+            }
+            else {
+                break; //no more sifting down needed
+            }
+        }
+       
+        }
+    
 
     std::vector<T> data_;
     Less           less_;
@@ -106,6 +150,7 @@ private:
 // the smallest of them on top), so it runs in O(n log k) time and O(k) extra
 // space. Items that compare equal may come out in any order.
 template <typename T, typename Less = std::less<T>>
+//no errors here, keep as is. yipee
 std::vector<T> top_k(const std::vector<T>& items, std::size_t k, Less less = Less()) {
     // TODO: keep a MinHeap<T, Less> of at most k items. For each item: if
     // the heap has fewer than k items, push it; otherwise, if the heap's top
