@@ -1,5 +1,5 @@
 // src/main.cpp — PROVIDED.
-//
+//make sure that clion files splice correctly with provided code:
 // Usage:
 //   miniharness [--script FILE | --replay FILE] [--save FILE]
 //               [--max-turns N] [--max-tool-steps N]
