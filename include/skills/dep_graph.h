@@ -12,13 +12,13 @@
 //
 // The PUBLIC interface is fixed. The PRIVATE section is yours.
 
-#pragma once
+#pragma once //i get ece306 ptsd from interrupts
 #include <cstddef>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-class DepGraph {
+class DepGraph { 
 public:
     // Adds a node. Returns false if it already exists.
     bool add_node(const std::string& name);
@@ -78,4 +78,10 @@ private:
     //            std::vector<std::string>& path, std::vector<std::string>* out,
     //            std::string* error) const;
     // (or write it as a free function in an anonymous namespace in the .cpp).
+   
+    //just need a helper function for the dfs, the rest is already implemented in the cpp file :)
+    bool dfs(const std::string& node, std::unordered_map<std::string, int>& color,
+             std::vector<std::string>& path, std::vector<std::string>* out,
+             std::string* error) const; 
+             
 };
