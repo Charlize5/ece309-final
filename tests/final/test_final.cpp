@@ -42,7 +42,14 @@
 #include <memory>
 #include <string>
 #include <utility>
-#include <vector>
+#include <vector>//I'm using these
+#include <algorithm>
+#include <chrono>
+#include <iostream>
+#include <numeric>
+#include <random>
+#include <stdexcept>
+
 
 // =========================================================================
 // Memory — 4 examples
@@ -192,5 +199,93 @@ TEST(index_ranking_and_ties) {
 // =========================================================================
 // Your tests (at least 12 more). Spec §8 lists what they must cover.
 // =========================================================================
+TEST(ctx_pinned_protection_and_over_budget) {
+//has to be pinned
+    std::vector<ContextItem> items{
+        {Role::System, 30, false},  // 0 protected
+        {Role::Tool, 25, true},     // 1 protected (pinned)
+        {Role::User, 20, false},    // 2 unprotected -> dropped
+        {Role::Assistant, 15, false} 
+    }; //60->10 over budget for this test
+    //when over budget must be true
+    ContextPlan p = select_context(items, 60, 1);
 
+    CHECK_EQ(p.keep, (std::vector<std::size_t>{0, 1, 3}));
+    CHECK_EQ(p.total_tokens, std::size_t{70});
+    CHECK(p.over_budget);
+}
+TEST(heap_top_k_edge_cases_and_benchmark) {
+    //top edfe cases 
+MinHeap<int> empty_heap;
+    bool threw_top = false;
+    try { (void)empty_heap.top(); } catch (const std::out_of_range&) { threw_top = true; }
+    CHECK(threw_top);
+//top_k edge cases
+    bool threw_pop = false;
+    try { (void)empty_heap.pop(); } catch (const std::out_of_range&) { threw_pop = true; }
+    CHECK(threw_pop);
+//clear should make the heap empty
+    empty_heap.push(42);//push something to the heap
+    empty_heap.clear();
+    CHECK(empty_heap.empty());
+//pick a number 
+    std::vector<int> sample{5, 1, 9, 3, 7};
+    CHECK_EQ(top_k(sample, 0), (std::vector<int>{}));
+    CHECK_EQ(top_k(sample, 2), (std::vector<int>{9, 7}));
+    CHECK_EQ(top_k(sample, 10), (std::vector<int>{9, 7, 5, 3, 1}));
+
+    //follows specs printing time
+    const std::size_t N = 100000; //8.1 specs
+    const std::size_t K = 10;
+    std::vector<int> data(N);
+    std::mt19937 rng(42);
+    for (std::size_t i = 0; i < N; ++i) data[i] = static_cast<int>(rng());
+
+    auto t0 = std::chrono::steady_clock::now(); //timekeeping
+    std::vector<int> res_heap = top_k(data, K);
+    auto t1 = std::chrono::steady_clock::now();
+
+    std::vector<int> data_copy = data;
+    auto t2 = std::chrono::steady_clock::now();
+    std::sort(data_copy.begin(), data_copy.end(), std::greater<int>());
+    data_copy.resize(K);
+    auto t3 = std::chrono::steady_clock::now();
+ double ms_heap = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    double ms_sort = std::chrono::duration<double, std::milli>(t3 - t2).count();
+    std::cout << "[bench §2] N=" << N << " K=" << K //literally what is that symbol
+              << " top_k=" << ms_heap << " ms vs std::sort=" << ms_sort << " ms\n";
+    CHECK_EQ(res_heap, data_copy); //test edn case
+}
+TEST(lru_capacity_0_upsate) {
+   
+    LruCache<int, std::string> zero(0);
+    zero.put(1, "one");
+    CHECK_EQ(zero.size(), std::size_t{0});
+    CHECK(zero.get(1) == nullptr);
+    CHECK_EQ(zero.stats().misses, std::size_t{1});
+    CHECK_EQ(zero.stats().evictions, std::size_t{0});
+
+    // every new key evicts the sole entry
+    LruCache<int, std::string> one(1);
+    one.put(10, "ten");
+    CHECK_EQ(one.keys_mru_to_lru(), (std::vector<int>{10}));
+    one.put(20, "twenty");
+    CHECK_EQ(one.keys_mru_to_lru(), (std::vector<int>{20}));
+    CHECK_EQ(one.stats().evictions, std::size_t{1});
+
+    // refreshes recency without evicting
+    //call the landlord 
+    LruCache<int, std::string> cache(2);
+    cache.put(1, "one");
+    cache.put(2, "two");
+    cache.put(1, "ONE");//HEY!
+    CHECK_EQ(cache.stats().evictions, std::size_t{0});
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<int>{1, 2}));
+    REQUIRE(cache.get(1) != nullptr);
+    CHECK_EQ(*cache.get(1), std::string("ONE"));
+    CHECK(cache.get(99) == nullptr); //forcing 
+
+    CHECK_EQ(cache.stats().hits, std::size_t{2});
+    CHECK_EQ(cache.stats().misses, std::size_t{1});
+}
 int main(int argc, char** argv) { return mt::run_all(argc, argv); }
