@@ -20,7 +20,7 @@ ContextPlan select_context(const std::vector<ContextItem>& items,
     //    collect the indices still marked true, in ascending order.
     //  * total_tokens is the sum of the KEPT items; over_budget is
     //    total_tokens > budget.
-   /**/ ContextPlan plan;
+   ContextPlan plan;
     const std::size_t n = items.size();
 
     std::size_t total = 0;
@@ -31,35 +31,37 @@ ContextPlan select_context(const std::vector<ContextItem>& items,
     // Determine the start index of the protected "recent" window safely
     const std::size_t recent_start = (keep_recent >= n) ? 0 : (n - keep_recent);
 
-    std::vector<bool> keep(n, true);
+    std::vector<bool> keep(n, true); //base case is everything is kept for now
 
     if (total > budget) {
         MinHeap<std::pair<int, std::size_t>> heap;
-
+//process for checking if an item is protected, and getting rid of the bad ones
         for (std::size_t i = 0; i < recent_start; ++i) {
             const ContextItem& item = items[i];
-            if (item.role == Role::System || item.pinned) {
+            if (item.role == Role::System || item.pinned) { // Skip protected items
                 continue;
             }
-            heap.push({drop_rank(item.role), i});
+            heap.push({drop_rank(item.role), i}); // Push (rank, index) onto the heap
+            //throw them in the heap
         }
 
         while (total > budget && !heap.empty()) {
-            auto [rank, idx] = heap.pop();
-            (void)rank;
-            keep[idx] = false;
-            total -= items[idx].tokens;
+            auto [rank, idx] = heap.pop();//throw them in the street 
+            (void)rank; //im keepin this for good luck
+            keep[idx] = false;// Mark this item to be dropped
+            total -= items[idx].tokens; // Update total
         }
     }
 
-    plan.keep.reserve(n);
-    for (std::size_t i = 0; i < n; ++i) {
+    plan.keep.reserve(n); // vip treatemnt
+    for (std::size_t i = 0; i < n; ++i) { //check if ++i or i++??**
         if (keep[i]) {
-            plan.keep.push_back(i);
+            plan.keep.push_back(i); //organization
         }
     }
     plan.total_tokens = total;
-    plan.over_budget = (total > budget);
+    plan.over_budget = (total > budget); // Set over_budget flag!!
+    //^^alarm sounds
 
     return plan;
 
