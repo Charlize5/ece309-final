@@ -166,8 +166,26 @@ std::vector<T> top_k(const std::vector<T>& items, std::size_t k, Less less = Les
     //    heap.top() < item.  Read less(a, b) as "a is WORSE than b": the heap
     //    keeps the k best items with the worst of them on top.
     //  * std::reverse (from <algorithm>) flips a vector.
+
+    if (k == 0 || items.empty()) return {}; //return empty vector if k is 0 or items is empty
+    MinHeap<T, Less> heap(less); //create a min heap with the comparator
+    for (const auto& item : items) { //iterate through the items
+        if (heap.size() < k) { //if the heap has fewer than k items
+            heap.push(item); //push the item onto the heap
+        } else if (less(heap.top(), item)) { //if the heap's top is
+            heap.pop(); //pop the top item off the heap
+            heap.push(item); //push the new item onto the heap
+        }//^^this is exaclty the same as clion
+    }
+    std::vector<T> result; //result space
+    while (!heap.empty()) { //while the heap is not empty
+        result.push_back(heap.pop()); //pop the top item off the heap and push it onto the result vector
+    }//follow basic vecor operations.
+    std::reverse(result.begin(), result.end()); //reverse the result vector
+    return result;
+
     (void)items;
     (void)k;
     (void)less;
-    return {};
+    return {}; //i guess this can stay here
 }
