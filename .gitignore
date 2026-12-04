@@ -1,0 +1,11 @@
+build/
+*.o
+*.a
+.vscode/
+.cache/
+compile_commands.json
+my_memories.txt
+*.audit
+*.log
+*Zone.Identifier
+*.url
