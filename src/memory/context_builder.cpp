@@ -20,8 +20,47 @@ ContextPlan select_context(const std::vector<ContextItem>& items,
     //    collect the indices still marked true, in ascending order.
     //  * total_tokens is the sum of the KEPT items; over_budget is
     //    total_tokens > budget.
-    (void)items;
-    (void)budget;
-    (void)keep_recent;
-    return {};
+   /**/ ContextPlan plan;
+    const std::size_t n = items.size();
+
+    std::size_t total = 0;
+    for (const ContextItem& item : items) {
+        total += item.tokens;
+    }
+
+    // Determine the start index of the protected "recent" window safely
+    const std::size_t recent_start = (keep_recent >= n) ? 0 : (n - keep_recent);
+
+    std::vector<bool> keep(n, true);
+
+    if (total > budget) {
+        MinHeap<std::pair<int, std::size_t>> heap;
+
+        for (std::size_t i = 0; i < recent_start; ++i) {
+            const ContextItem& item = items[i];
+            if (item.role == Role::System || item.pinned) {
+                continue;
+            }
+            heap.push({drop_rank(item.role), i});
+        }
+
+        while (total > budget && !heap.empty()) {
+            auto [rank, idx] = heap.pop();
+            (void)rank;
+            keep[idx] = false;
+            total -= items[idx].tokens;
+        }
+    }
+
+    plan.keep.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        if (keep[i]) {
+            plan.keep.push_back(i);
+        }
+    }
+    plan.total_tokens = total;
+    plan.over_budget = (total > budget);
+
+    return plan;
+
 }
