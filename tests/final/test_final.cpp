@@ -26,6 +26,7 @@
 
 #include "../mini_test.h"
 #include "../test_helpers.h"
+//^^ yipee
 
 #include "memory/context_builder.h"
 #include "memory/memory_index.h"
@@ -47,7 +48,7 @@
 #include <chrono>
 #include <iostream>
 #include <numeric>
-#include <random>
+#include <random> //rng include
 #include <stdexcept>
 
 
@@ -288,4 +289,245 @@ TEST(lru_capacity_0_upsate) {
     CHECK_EQ(cache.stats().hits, std::size_t{2});
     CHECK_EQ(cache.stats().misses, std::size_t{1});
 }
+TEST(lru_erase_head_middle_tail) {
+    LruCache<std::string, int> c(4);//just a small piece
+    //this is what was suggested for ranging 
+    c.put("a", 1);
+    c.put("b", 2);
+    c.put("c", 3);
+    c.put("d", 4);
+    // i.ed, c, b, a
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<std::string>{"d", "c", "b", "a"}));
+
+    // srub c
+    CHECK(c.erase("c"));
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<std::string>{"d", "b", "a"}));
+
+    // head d scrub
+    CHECK(c.erase("d"));
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<std::string>{"b", "a"}));
+
+    // Ecut off the tail
+    CHECK(c.erase("a"));
+    CHECK_EQ(c.keys_mru_to_lru(), (std::vector<std::string>{"b"}));
+
+    CHECK(!c.erase("missing")); //fail tafe
+    CHECK_EQ(c.size(), std::size_t{1});
+}
+
+TEST(bst_shape_height_and_remove_cases) {
+    MemoryIndex t;
+    CHECK_EQ(t.height(), std::size_t{0});
+
+    // Hand-drawn shape:
+    //        20
+    //       /  \    .
+    //     10    30
+    //          /  \   .
+    //         25  35
+
+
+    CHECK(t.insert(MemoryRecord{20, "n20"}));
+    CHECK(!t.insert(MemoryRecord{20, "duplicate"}));  //dups
+    CHECK(t.insert(MemoryRecord{10, "n10"}));
+    CHECK(t.insert(MemoryRecord{30, "n30"}));
+    CHECK(t.insert(MemoryRecord{25, "n25"}));
+    CHECK(t.insert(MemoryRecord{35, "n35"}));
+ CHECK_EQ(t.height(), std::size_t{3});
+    CHECK_EQ(t.size(), std::size_t{5});
+
+    //succeddor becomes the root
+    CHECK(t.remove(20));
+    CHECK(t.find(20) == nullptr);
+    CHECK_EQ(t.size(), std::size_t{4});
+
+    // Remove one-child node (30 -> only has right child 35 now)
+    CHECK(t.remove(30));
+    CHECK_EQ(t.size(), std::size_t{3});
+
+    // Remove leaf 
+    CHECK(t.remove(10));
+    CHECK(!t.remove(10));
+    CHECK_EQ(t.size(), std::size_t{2});
+
+    std::vector<std::uint64_t> remaining;
+    t.for_each_in_order([&](const MemoryRecord& r) { remaining.push_back(r.id); });
+    CHECK_EQ(remaining, (std::vector<std::uint64_t>{25, 35}));
+}
+
+// 5 specs 1->10000
+TEST(bst_height_sequential_vs_shuffled) {
+    //marioparty.exe
+    MemoryIndex seq;
+    for (std::uint64_t id = 1; id <= 1000; ++id) {
+        REQUIRE(seq.insert(MemoryRecord{id, "rec"}));
+    }
+    std::size_t h_seq = seq.height();
+    CHECK_EQ(h_seq, std::size_t{1000});
+
+    std::vector<std::uint64_t> ids(1000);
+    std::iota(ids.begin(), ids.end(), 1);
+    std::mt19937 rng(12345); //pick a card
+    std::shuffle(ids.begin(), ids.end(), rng);
+
+    MemoryIndex shuf;
+    for (std::uint64_t id : ids) {
+        REQUIRE(shuf.insert(MemoryRecord{id, "rec"}));
+    }
+    std::size_t h_shuf = shuf.height();
+    std::cout << "[bench §3] BST height (N=1000): sequential=" << h_seq
+              << ", done shufflin'!" << h_shuf << "\n";//stole this from spec
+    CHECK(h_shuf < 40u);
+}
+
+TEST(pol_allowlist_confirm_and_patterns) {
+    //i am way too dyslexic to write this myself.
+    AllowlistPolicy allow({"ls", "git"});
+    CHECK(allow.evaluate({"ls", {"-la"}, ""}).kind == Decision::Kind::Allow);
+    CHECK(allow.evaluate({"rm", {"file.txt"}, ""}).kind == Decision::Kind::Deny);
+//check terminal syntax, allow / confirm
+    ConfirmPolicy confirm({"git", "make"});
+    CHECK(confirm.evaluate({"git", {"status"}, ""}).kind == Decision::Kind::Ask);
+CHECK(confirm.evaluate({"ls", {}, ""}).kind == Decision::Kind::Allow);
+
+    ArgumentPatternPolicy pat({"", ";", "rm -rf", "$("});
+    CHECK(pat.evaluate({"ls", {"-la"}, ""}).kind == Decision::Kind::Allow);
+    CHECK(pat.evaluate({"echo", {"hi;", "whoami"}, ""}).kind == Decision::Kind::Deny);
+    CHECK(pat.evaluate({"rm", {"-rf", "/"}, ""}).kind == Decision::Kind::Deny);
+    CHECK(pat.evaluate({"echo", {"$(pwd)"}, ""}).kind == Decision::Kind::Deny);
+}
+
+TEST(graph_chain_self_loop_and_three_cycle) {
+    //8.6 instructions
+    DepGraph g;
+    for (const char* n : {"a", "b", "c"}) g.add_node(n);
+g.add_edge("a", "b");
+    g.add_edge("b", "c");
+    //edge check??
+    std::vector<std::string> order;
+    std::string err;
+    REQUIRE(g.order_from("a", &order, &err));
+
+    CHECK_EQ(order, (std::vector<std::string>{"c", "b", "a"}));
+
+   //three node cycle
+    g.add_edge("c", "a");
+    CHECK(!g.order_from("a", &order, &err));
+    CHECK_EQ(err, std::string("cycle: a -> b -> c -> a"));
+
+    // single cycle
+    DepGraph self_g; //whenever it points back to itself
+    self_g.add_node("s");
+    self_g.add_edge("s", "s");
+    CHECK(!self_g.order_from("s", &order, &err));
+    CHECK_EQ(err, std::string("cycle: s -> s"));
+}
+//when the policy with max = 0, deny it all
+TEST(pol_rate_limit_zero_max) {
+    ManualClock clock(0.0);
+    RateLimitPolicy rl(0, 60.0, clock);
+    CHECK(rl.evaluate({"ls", {}, ""}).kind == Decision::Kind::Deny);
+    //DENIED
+    CHECK_EQ(rl.tracked(), std::size_t{0});
+}
+TEST(pol_nested_chain_and_empty_chain) {
+    PolicyChain empty_chain;
+    CHECK(!empty_chain.add(nullptr));
+    Decision empty_d = empty_chain.evaluate({"ls", {}, ""});
+    CHECK(empty_d.kind == Decision::Kind::Deny);
+    CHECK_EQ(empty_d.policy, std::string("chain"));
+
+    auto inner = std::make_unique<PolicyChain>();
+    inner->add(std::make_unique<ConfirmPolicy>(std::vector<std::string>{"git"}));
+    inner->add(std::make_unique<ArgumentPatternPolicy>(std::vector<std::string>{"--force"}));
+
+    PolicyChain outer;
+    outer.add(std::make_unique<AllowlistPolicy>(std::vector<std::string>{"git", "ls"}));
+    outer.add(std::move(inner));
+
+    Decision ask_d = outer.evaluate({"git", {"status"}, ""});
+    CHECK(ask_d.kind == Decision::Kind::Ask);
+    CHECK_EQ(ask_d.policy, std::string("confirm"));
+
+    Decision deny_d = outer.evaluate({"git", {"push", "--force"}, ""});
+    CHECK(deny_d.kind == Decision::Kind::Deny);
+    CHECK_EQ(deny_d.policy, std::string("patterns"));
+}
+
+TEST(graph_missing_and_dependents_order) {
+    //check for missing defiitions
+    DepGraph g;
+    for (const char* n : {"base", "mid_b", "mid_a", "top"}) g.add_node(n);
+    g.add_edge("mid_b", "base");
+    g.add_edge("mid_a", "base");
+    g.add_edge("top", "mid_b");
+    g.add_edge("top", "missing-lib");
+
+    std::vector<std::string> order;
+    std::string err;
+    CHECK(!g.order_from("top", &order, &err));
+    CHECK_EQ(err, std::string("missing: missing-lib (required by top)"));
+
+    CHECK_EQ(g.dependents("base"), (std::vector<std::string>{"mid_a", "mid_b", "top"}));
+}
+
+TEST(index_duplicate_tokens_and_empty_queries) {
+    SkillIndex ix;
+    ix.add(0, "parse parse json json file");
+    ix.add(1, "parse csv");
+    REQUIRE(ix.postings("parse") != nullptr);
+    CHECK_EQ(*ix.postings("parse"), (std::vector<std::size_t>{0, 1}));
+//almost identical to the other check blocks
+    CHECK_EQ(ix.search("parse parse parse", 5), (std::vector<std::size_t>{0, 1}));
+    CHECK_EQ(ix.search("", 5), (std::vector<std::size_t>{}));
+    CHECK_EQ(ix.search("parse", 0), (std::vector<std::size_t>{}));
+    CHECK_EQ(ix.search("unindexedword", 5), (std::vector<std::size_t>{}));
+}
+
+TEST(index_benchmark_vs_linear) {
+    std::mt19937 rng(99); //picka card
+    std::vector<std::string> vocab;
+    for (int i = 0; i < 500; ++i) vocab.push_back("token" + std::to_string(i));
+
+for (std::size_t doc_count : {std::size_t{100}, std::size_t{1000}, std::size_t{5000}}) {
+        SkillIndex ix;
+        std::vector<std::string> docs;
+    docs.reserve(doc_count); //
+// CHECK BOUNDS HERE??
+      for (std::size_t d = 0; d < doc_count; ++d) {
+            std::string doc;
+            for (int w = 0; w < 40; ++w) {
+                doc += vocab[rng() % vocab.size()] + " ";
+            }
+            if (d % 50 == 0) doc += "specialcsvreport "; //
+            ix.add(d, doc);
+            docs.push_back(std::move(doc));
+        }
+
+        const int queries = 50;
+        const std::string q = "specialcsvreport token7 token42";
+
+        auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < queries; ++i) {
+            auto r1 = ix.search(q, 5);
+            CHECK(!r1.empty());
+        }
+        auto t1 = std::chrono::steady_clock::now();
+
+        auto t2 = std::chrono::steady_clock::now();
+        for (int i = 0; i < queries; ++i) {
+            auto r2 = linear_search(docs, q, 5);
+            CHECK(!r2.empty());
+        }
+        auto t3 = std::chrono::steady_clock::now();
+
+        double index_ms = std::chrono::duration<double, std::milli>(t1 - t0).count() / queries;
+        double linear_ms = std::chrono::duration<double, std::milli>(t3 - t2).count() / queries;
+        std::cout << "[bench §5] docs=" << doc_count
+                  << " index=" << index_ms << " ms/query"
+                  << " linear=" << linear_ms << " ms/query\n";
+    }
+}
+
 int main(int argc, char** argv) { return mt::run_all(argc, argv); }
+//leaving main here at the bottom
